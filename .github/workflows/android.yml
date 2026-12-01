@@ -1,24 +1,24 @@
-name: Android APK
+name: Google Play AAB
 on:
   push:
-    branches: [main]
+    branches: [google-play]
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 concurrency:
-  group: sync-cartes
+  group: sync-cartes-play
   cancel-in-progress: false
 jobs:
   build:
+    if: github.ref == 'refs/heads/google-play'
     runs-on: ubuntu-latest
     env:
       SYNC_VERSION_CODE: ${{ github.run_number }}
       SYNC_VERSION_NAME: 1.1.${{ github.run_number }}
-      SIGNING_B64: ${{ secrets.SYNC_KEYSTORE_BASE64 }}
-      SYNC_STORE_PASSWORD: ${{ secrets.SYNC_STORE_PASSWORD }}
-      SYNC_KEY_ALIAS: ${{ secrets.SYNC_KEY_ALIAS }}
-      SYNC_KEY_PASSWORD: ${{ secrets.SYNC_KEY_PASSWORD }}
-      GH_TOKEN: ${{ github.token }}
+      SIGNING_B64: ${{ secrets.PLAY_CARTES_KEYSTORE_BASE64 }}
+      SYNC_STORE_PASSWORD: ${{ secrets.PLAY_CARTES_STORE_PASSWORD }}
+      SYNC_KEY_ALIAS: ${{ secrets.PLAY_CARTES_KEY_ALIAS }}
+      SYNC_KEY_PASSWORD: ${{ secrets.PLAY_CARTES_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -27,38 +27,52 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.7'
-      - name: Embed store logos for offline use
+          gradle-version: '8.11.1'
+      - name: Install Android SDK 36
+        run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+      - name: Bundle existing offline logos (review licenses before publishing)
         run: |
           python -m pip install pillow cairosvg
           python scripts/bundle_logos.py
-      - name: Build and unit tests
+      - name: Unit tests and build debug APK
         run: |
           chmod +x gradlew
           ./gradlew testDebugUnitTest assembleDebug
-      - name: Upload installable test APK
-        uses: actions/upload-artifact@v4
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/play-badging.txt
+          grep -q "package: name='com.sync30.cartesfidelite'" /tmp/play-badging.txt
+          grep -q "targetSdkVersion:'36'" /tmp/play-badging.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$APK" | tee /tmp/play-permissions.txt
+          ! grep -E 'android.permission.(REQUEST_INSTALL_PACKAGES|INTERNET)' /tmp/play-permissions.txt
+      - uses: actions/upload-artifact@v4
         with:
-          name: sync-cartes-test
+          name: sync-cartes-play-test
           path: app/build/outputs/apk/debug/app-debug.apk
-      - name: Publish test APK only if permanent signing is not configured
-        if: ${{ env.SIGNING_B64 == '' }}
+      - name: Build signed Play bundle when permanent upload key is configured
+        if: env.SIGNING_B64 != ''
         run: |
           set -euo pipefail
-          APK="sync-cartes-test-${SYNC_VERSION_CODE}.apk"
-          cp app/build/outputs/apk/debug/app-debug.apk "$APK"
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose "$APK"
-          gh release create "test-${SYNC_VERSION_CODE}" "$APK" --title "Sync carte de fidélité - test ${SYNC_VERSION_CODE}" --notes "APK de test signé en debug. Exportez vos cartes avant de changer de certificat. Ce canal ne garantit pas les mises à jour compatibles." --prerelease
-      - name: Permanent signing and stable release
-        if: ${{ env.SIGNING_B64 != '' }}
-        run: |
-          set -euo pipefail
-          export SYNC_KEYSTORE="$RUNNER_TEMP/sync.jks"
+          test -n "$SYNC_STORE_PASSWORD"
+          test -n "$SYNC_KEY_ALIAS"
+          test -n "$SYNC_KEY_PASSWORD"
+          export SYNC_KEYSTORE="$RUNNER_TEMP/play-cartes.jks"
+          trap 'rm -f "$SYNC_KEYSTORE"' EXIT
           printf '%s' "$SIGNING_B64" | base64 -d > "$SYNC_KEYSTORE"
           chmod 600 "$SYNC_KEYSTORE"
-          ./gradlew assembleRelease
-          APK="sync-cartes-${SYNC_VERSION_CODE}.apk"
-          cp app/build/outputs/apk/release/app-release.apk "$APK"
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose "$APK"
-          gh release create "v${SYNC_VERSION_NAME}" "$APK" --title "Sync carte de fidélité ${SYNC_VERSION_NAME}" --notes "Version ${SYNC_VERSION_CODE} : améliorations de Sync." --latest
-          gh api repos/${GITHUB_REPOSITORY}/releases/latest --jq '.tag_name'
+          ./gradlew bundleRelease
+          AAB=app/build/outputs/bundle/release/app-release.aab
+          jarsigner -verify "$AAB"
+          keytool -printcert -jarfile "$AAB"
+          sha256sum "$AAB" > "$AAB.sha256"
+      - name: Upload signed AAB
+        if: env.SIGNING_B64 != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: sync-cartes-play-release-signed
+          path: |
+            app/build/outputs/bundle/release/app-release.aab
+            app/build/outputs/bundle/release/app-release.aab.sha256
+          if-no-files-found: error
+      - name: Missing upload key
+        if: env.SIGNING_B64 == ''
+        run: echo "::warning::No permanent Google Play upload key configured. Test APK only; no signed AAB."
