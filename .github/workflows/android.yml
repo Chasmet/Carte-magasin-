@@ -56,22 +56,46 @@ jobs:
         with:
           name: sync-cartes-play-test
           path: app/build/outputs/apk/debug/app-debug.apk
-      - name: Build signed Play bundle when permanent upload key is configured
-        if: env.SIGNING_B64 != ''
+      - name: Build and verify final Play bundle (unsigned until upload key exists)
         run: |
           set -euo pipefail
-          test -n "$SYNC_STORE_PASSWORD"
-          test -n "$SYNC_KEY_ALIAS"
-          test -n "$SYNC_KEY_PASSWORD"
-          export SYNC_KEYSTORE="$RUNNER_TEMP/play-cartes.jks"
-          trap 'rm -f "$SYNC_KEYSTORE"' EXIT
-          printf '%s' "$SIGNING_B64" | base64 -d > "$SYNC_KEYSTORE"
-          chmod 600 "$SYNC_KEYSTORE"
+          if [ -n "$SIGNING_B64" ]; then
+            test -n "$SYNC_STORE_PASSWORD"
+            test -n "$SYNC_KEY_ALIAS"
+            test -n "$SYNC_KEY_PASSWORD"
+            export SYNC_KEYSTORE="$RUNNER_TEMP/play-cartes.jks"
+            trap 'rm -f "$SYNC_KEYSTORE"' EXIT
+            printf '%s' "$SIGNING_B64" | base64 -d > "$SYNC_KEYSTORE"
+            chmod 600 "$SYNC_KEYSTORE"
+          fi
           ./gradlew bundleRelease
           AAB=app/build/outputs/bundle/release/app-release.aab
-          jarsigner -verify "$AAB"
-          keytool -printcert -jarfile "$AAB"
+          test -f "$AAB"
+          BUNDLETOOL="$RUNNER_TEMP/bundletool.jar"
+          curl --fail --location --retry 3 https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o "$BUNDLETOOL"
+          java -jar "$BUNDLETOOL" validate --bundle="$AAB"
+          java -jar "$BUNDLETOOL" dump manifest --bundle="$AAB" --module=base > "$AAB.manifest.xml"
+          python scripts/check_play_bundle.py "$AAB" "$AAB.manifest.xml"
+          if [ -n "$SIGNING_B64" ]; then
+            jarsigner -verify "$AAB" | tee /tmp/play-signature.txt
+            grep -q 'jar verified' /tmp/play-signature.txt
+            keytool -exportcert -keystore "$SYNC_KEYSTORE" -alias "$SYNC_KEY_ALIAS" -storepass:env SYNC_STORE_PASSWORD > "$RUNNER_TEMP/expected-cert.der"
+            keytool -printcert -rfc -jarfile "$AAB" > "$RUNNER_TEMP/actual-cert.pem"
+            openssl x509 -in "$RUNNER_TEMP/actual-cert.pem" -outform DER > "$RUNNER_TEMP/actual-cert.der"
+            cmp "$RUNNER_TEMP/expected-cert.der" "$RUNNER_TEMP/actual-cert.der"
+            openssl x509 -in "$RUNNER_TEMP/actual-cert.pem" -noout -fingerprint -sha256
+          fi
           sha256sum "$AAB" > "$AAB.sha256"
+      - name: Upload unsigned bundle for manifest inspection only
+        if: env.SIGNING_B64 == ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: sync-cartes-play-UNSIGNED-DO-NOT-PUBLISH
+          path: |
+            app/build/outputs/bundle/release/app-release.aab
+            app/build/outputs/bundle/release/app-release.aab.manifest.xml
+            app/build/outputs/bundle/release/app-release.aab.sha256
+          if-no-files-found: error
       - name: Upload signed AAB
         if: env.SIGNING_B64 != ''
         uses: actions/upload-artifact@v4
@@ -80,7 +104,8 @@ jobs:
           path: |
             app/build/outputs/bundle/release/app-release.aab
             app/build/outputs/bundle/release/app-release.aab.sha256
+            app/build/outputs/bundle/release/app-release.aab.manifest.xml
           if-no-files-found: error
       - name: Missing upload key
         if: env.SIGNING_B64 == ''
-        run: echo "::warning::No permanent Google Play upload key configured. Test APK only; no signed AAB."
+        run: echo "::warning::No permanent Google Play upload key configured. Unsigned bundle for inspection only; no signed AAB."
