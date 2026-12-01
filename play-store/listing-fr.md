@@ -20,6 +20,6 @@ Gardez vos cartes de fidélité à portée de main avec Sync carte de fidélité
 L'application est gratuite, sans publicité ni abonnement. Elle fonctionne hors connexion, sans compte obligatoire. Vos cartes restent sur votre appareil. Les exports JSON ne sont pas chiffrés : conservez-les en lieu sûr. Sync est une application indépendante des enseignes.
 
 Contact : skypieachannel@gmail.com
-Politique de confidentialité : vérifier URL publique HTTPS avant déclaration.
+Politique de confidentialité : https://sync30.pntr.dev/confidentialite/cartes-fidelite.html — accessible et vérifiée le 01/12/2026.
 Data safety : audit du code et du manifeste effectué ; confirmer l'absence de collecte et de partage sur version release définitive. Ne pas soumettre la déclaration tant que les tests et la revue sont inachevés.
 Captures : utiliser des cartes de démonstration sans numéro personnel, capturer l'édition Play ; une capture des paramètres GitHub doit être remplacée. Vérifier les droits des logos.
