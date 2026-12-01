@@ -2,11 +2,11 @@ plugins { id 'com.android.application' }
 def keyFile = System.getenv('SYNC_KEYSTORE')
 android {
  namespace 'fr.sync.cartes'
- compileSdk 34
+ compileSdk 36
  defaultConfig {
-  applicationId 'fr.sync.cartes'
+  applicationId 'com.sync30.cartesfidelite'
   minSdk 21
-  targetSdk 34
+  targetSdk 36
   versionCode = (System.getenv('SYNC_VERSION_CODE') ?: '1').toInteger()
   versionName = (System.getenv('SYNC_VERSION_NAME') ?: '1.0.0')
  }
