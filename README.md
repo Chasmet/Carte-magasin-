@@ -1,3 +1,3 @@
-# CHK Cartes de fidélité
+# Sync carte de fidélité
 
-Portefeuille de cartes de fidélité Android, gratuit, sans publicité, sans compte.
+Portefeuille Android gratuit, sans publicité, sans compte obligatoire. Cartes enregistrées localement.
