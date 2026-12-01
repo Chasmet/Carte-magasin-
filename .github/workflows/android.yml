@@ -37,6 +37,14 @@ jobs:
         with:
           name: sync-cartes-test
           path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish test APK only if permanent signing is not configured
+        if: ${{ env.SIGNING_B64 == '' }}
+        run: |
+          set -euo pipefail
+          APK="sync-cartes-test-${SYNC_VERSION_CODE}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$APK"
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose "$APK"
+          gh release create "test-${SYNC_VERSION_CODE}" "$APK" --title "Sync carte de fidélité - test ${SYNC_VERSION_CODE}" --notes "APK de test signé en debug. Exportez vos cartes avant de changer de certificat. Ce canal ne garantit pas les mises à jour compatibles." --prerelease
       - name: Permanent signing and stable release
         if: ${{ env.SIGNING_B64 != '' }}
         run: |
