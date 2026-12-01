@@ -25,11 +25,15 @@ public class MainActivity extends Activity {
  private TextView count;
  private Updater updater;
  private boolean historyMode=false;
+ private int themeMode=0;
+ private final HashMap<String,Bitmap> logos=new HashMap<>();
  private TextView homeTab,historyTab;
  private static final int SCAN=49374, PHOTO=42, EXPORT=43, IMPORT=44;
  private final String[] formats={"CODE_128","EAN_13","EAN_8","UPC_A","UPC_E","CODE_39","CODE_93","ITF","CODABAR","QR_CODE","DATA_MATRIX","AZTEC","PDF_417"};
  private final String[] stores={"Carrefour","E.Leclerc","Auchan","Intermarché","Lidl","Aldi","Super U","Monoprix","Casino","Franprix","Decathlon","Intersport","IKEA","Leroy Merlin","Castorama","Boulanger","Fnac","Darty","Sephora","Yves Rocher","Picard","Action","McDonald's","Autre"};
  @Override public void onCreate(Bundle b){
+  themeMode=getSharedPreferences("appearance",0).getInt("theme",0);
+  if(themeMode==2)setTheme(R.style.AppThemeDark);else if(themeMode==1)setTheme(R.style.AppThemeClear);
   super.onCreate(b); setContentView(R.layout.activity_main);
   list=findViewById(R.id.cards); search=findViewById(R.id.search); count=findViewById(R.id.count);
   try{cards=new JSONArray(getSharedPreferences("cards",0).getString("data","[]"));}catch(Exception e){toast("Impossible de lire les cartes.");}
@@ -40,9 +44,34 @@ public class MainActivity extends Activity {
   homeTab.setOnClickListener(v->{historyMode=false;render();});
   historyTab.setOnClickListener(v->{historyMode=true;render();});
   findViewById(R.id.menu).setOnClickListener(v->settings());
-  updater=new Updater(this); render();
+  updater=new Updater(this); applyAppearance(); render();
  }
  @Override protected void onResume(){super.onResume();if(updater!=null)updater.auto();}
+ private int surface(){return themeMode==2?0xff202c31:Color.WHITE;}
+ private int page(){return themeMode==2?0xff10191d:themeMode==1?0xfff7f8fa:0xffedf5f5;}
+ private int ink(){return themeMode==2?0xffedf7f8:themeMode==1?0xff172832:0xff073c48;}
+ private int muted(){return themeMode==2?0xffaec4ca:0xff506773;}
+ private int selected(){return themeMode==2?0xff23564f:themeMode==1?0xffe1f1f0:0xffc7efeb;}
+ private int top(){return themeMode==2?0xff17262b:themeMode==1?0xffeef6f6:0xff03434d;}
+ private int topInk(){return themeMode==1?0xff073c48:Color.WHITE;}
+ private void applyAppearance(){
+  if(themeMode==0)return;
+  View root=findViewById(R.id.root),header=findViewById(R.id.header),nav=findViewById(R.id.nav);
+  root.setBackgroundColor(page());header.setBackgroundColor(top());nav.setBackgroundColor(surface());
+  ((TextView)findViewById(R.id.brand_title)).setTextColor(topInk());((TextView)findViewById(R.id.brand_subtitle)).setTextColor(topInk());((TextView)findViewById(R.id.menu)).setTextColor(topInk());
+  TextView info=findViewById(R.id.info);info.setBackground(bg(selected()));info.setTextColor(ink());
+  search.setBackground(bg(surface()));search.setTextColor(ink());search.setHintTextColor(muted());count.setTextColor(muted());
+  homeTab.setTextColor(ink());historyTab.setTextColor(ink());((TextView)findViewById(R.id.settings)).setTextColor(ink());
+  getWindow().setStatusBarColor(top());getWindow().setNavigationBarColor(top());
+  if(themeMode==1){int flags=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;if(Build.VERSION.SDK_INT>=26)flags|=View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;if(Build.VERSION.SDK_INT>=23)getWindow().getDecorView().setSystemUiVisibility(flags);}
+ }
+ private void chooseTheme(){new AlertDialog.Builder(this).setTitle("Apparence").setSingleChoiceItems(new String[]{"Original · turquoise","Clair","Sombre"},themeMode,(d,i)->{getSharedPreferences("appearance",0).edit().putInt("theme",i).apply();d.dismiss();recreate();}).setNegativeButton("Annuler",null).show();}
+ private String logoKey(String n){String k=java.text.Normalizer.normalize(n,java.text.Normalizer.Form.NFD).replaceAll("\\p{M}","").toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]","");
+  if(k.startsWith("intermarche"))return "intermarche";if(k.startsWith("carrefour"))return "carrefour";if(k.startsWith("eleclerc")||k.equals("leclerc"))return "leclerc";if(k.startsWith("auchan"))return "auchan";if(k.equals("magasinsu")||k.equals("u")||k.equals("hyperu")||k.equals("uexpress"))return "superu";return k;
+ }
+ private void storeLogo(ImageView view,String name){String key=logoKey(name);Bitmap b=logos.get(key);if(!logos.containsKey(key)){try(InputStream in=getAssets().open("logos/"+key+".png")){b=BitmapFactory.decodeStream(in);}catch(Exception ignored){}logos.put(key,b);}
+  if(b==null){view.setImageResource(R.drawable.ic_card);view.setContentDescription("Carte "+name);}else{view.setImageBitmap(b);view.setScaleType(ImageView.ScaleType.FIT_CENTER);view.setBackground(bg(Color.WHITE));view.setPadding(dp(6),dp(6),dp(6),dp(6));view.setContentDescription("Logo "+name);}
+ }
  private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
  private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
  private void save(){getSharedPreferences("cards",0).edit().putString("data",cards.toString()).apply();render();}
@@ -52,22 +81,22 @@ public class MainActivity extends Activity {
  private TextView action(String label,int color,int fill,Runnable run){TextView v=text(label,15,color);v.setGravity(Gravity.CENTER);v.setTypeface(null,1);v.setPadding(dp(12),dp(13),dp(12),dp(13));v.setBackground(bg(fill));v.setMinHeight(dp(48));v.setOnClickListener(w->run.run());return v;}
  private void favorite(JSONObject c){try{c.put("favorite",!c.optBoolean("favorite"));save();}catch(Exception e){toast("Erreur");}}
  private void render(){
-  list.removeAllViews(); if(homeTab!=null){homeTab.setBackground(bg(historyMode?0xffffffff:0xffc7efeb));historyTab.setBackground(bg(historyMode?0xffc7efeb:0xffffffff));} String q=search.getText().toString().toLowerCase(Locale.ROOT); int shown=0;
+  list.removeAllViews(); if(homeTab!=null){homeTab.setBackground(bg(historyMode?surface():selected()));historyTab.setBackground(bg(historyMode?selected():surface()));} String q=search.getText().toString().toLowerCase(Locale.ROOT); int shown=0;
   ArrayList<JSONObject> ordered=new ArrayList<>();for(int i=0;i<cards.length();i++){JSONObject c=cards.optJSONObject(i);if(c!=null)ordered.add(c);}
   Collections.sort(ordered,(a,b)->{if(historyMode)return Long.compare(b.optLong("lastOpened"),a.optLong("lastOpened"));int fav=Boolean.compare(b.optBoolean("favorite"),a.optBoolean("favorite"));return fav!=0?fav:a.optString("name").compareToIgnoreCase(b.optString("name"));});
   for(JSONObject c:ordered){if(historyMode&&c.optLong("lastOpened")==0)continue;String name=c.optString("name"),code=c.optString("code");if(!name.toLowerCase(Locale.ROOT).contains(q)&&!code.toLowerCase(Locale.ROOT).contains(q))continue;shown++;
-   LinearLayout tile=new LinearLayout(this);tile.setOrientation(0);tile.setGravity(Gravity.CENTER_VERTICAL);tile.setPadding(dp(12),dp(12),dp(8),dp(12));tile.setBackground(bg(Color.WHITE));tile.setElevation(dp(2));
+   LinearLayout tile=new LinearLayout(this);tile.setOrientation(0);tile.setGravity(Gravity.CENTER_VERTICAL);tile.setPadding(dp(12),dp(12),dp(8),dp(12));tile.setBackground(bg(surface()));tile.setElevation(dp(2));
    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);lp.topMargin=dp(2);list.addView(tile,lp);
-   ImageView icon=new ImageView(this);icon.setImageResource(R.drawable.ic_card);icon.setContentDescription("Carte");tile.addView(icon,new LinearLayout.LayoutParams(dp(80),dp(52)));
+   ImageView icon=new ImageView(this);storeLogo(icon,name);tile.addView(icon,new LinearLayout.LayoutParams(dp(80),dp(52)));
    LinearLayout words=new LinearLayout(this);words.setOrientation(1);words.setPadding(dp(12),0,0,0);tile.addView(words,new LinearLayout.LayoutParams(0,-2,1));
-   TextView title=text(name,18,0xff073c48);title.setTypeface(null,1);words.addView(title);
-   words.addView(text("Carte de fidélité",13,0xff506773));
-   TextView star=text(c.optBoolean("favorite")?"★":"☆",26,c.optBoolean("favorite")?0xff008e83:0xff36545e);star.setGravity(Gravity.CENTER);star.setContentDescription(c.optBoolean("favorite")?"Retirer des favoris":"Ajouter aux favoris");tile.addView(star,new LinearLayout.LayoutParams(dp(48),dp(48)));star.setOnClickListener(v->favorite(c));
-   TextView next=text("›",24,0xff073c48);next.setGravity(Gravity.CENTER);tile.addView(next,new LinearLayout.LayoutParams(dp(18),-2));
+   TextView title=text(name,18,ink());title.setTypeface(null,1);words.addView(title);
+   words.addView(text("Carte de fidélité",13,muted()));
+   TextView star=text(c.optBoolean("favorite")?"★":"☆",26,c.optBoolean("favorite")?0xff008e83:muted());star.setGravity(Gravity.CENTER);star.setContentDescription(c.optBoolean("favorite")?"Retirer des favoris":"Ajouter aux favoris");tile.addView(star,new LinearLayout.LayoutParams(dp(48),dp(48)));star.setOnClickListener(v->favorite(c));
+   TextView next=text("›",24,ink());next.setGravity(Gravity.CENTER);tile.addView(next,new LinearLayout.LayoutParams(dp(18),-2));
    tile.setOnClickListener(v->display(c));tile.setOnLongClickListener(v->{options(c);return true;});
 
   }
-  count.setText((historyMode?"Historique · ":"Mes cartes · ")+shown+" carte"+(shown==1?"":"s"));if(shown==0){TextView empty=text(historyMode?"Aucune carte consultée":cards.length()==0?"Toutes vos cartes au même endroit.\nAppuyez sur Ajouter pour commencer.":"Aucun résultat",18,0xff385760);empty.setPadding(dp(12),dp(32),dp(12),dp(12));list.addView(empty);}
+  count.setText((historyMode?"Historique · ":"Mes cartes · ")+shown+" carte"+(shown==1?"":"s"));if(shown==0){TextView empty=text(historyMode?"Aucune carte consultée":cards.length()==0?"Toutes vos cartes au même endroit.\nAppuyez sur Ajouter pour commencer.":"Aucun résultat",18,muted());empty.setPadding(dp(12),dp(32),dp(12),dp(12));list.addView(empty);}
  }
  private void add(){new AlertDialog.Builder(this).setTitle("Ajouter une carte").setItems(new String[]{"Scanner avec la caméra","Importer une image ou capture","Saisir le numéro manuellement"},(d,i)->{if(i==0){new IntentIntegrator(this).setPrompt("Placez le code dans le cadre").setBeepEnabled(false).setOrientationLocked(false).initiateScan();}else if(i==1){Intent t=new Intent(Intent.ACTION_OPEN_DOCUMENT);t.setType("image/*");t.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(t,PHOTO);}else editor(null,"","CODE_128");}).show();}
  private void editor(JSONObject old,String scanned,String type){
@@ -89,30 +118,31 @@ public class MainActivity extends Activity {
  private Bitmap bitmap(BitMatrix matrix){int w=matrix.getWidth(),h=matrix.getHeight();int[] a=new int[w*h];for(int y=0;y<h;y++)for(int x=0;x<w;x++)a[y*w+x]=matrix.get(x,y)?Color.BLACK:Color.WHITE;return Bitmap.createBitmap(a,w,h,Bitmap.Config.ARGB_8888);}
  private void display(JSONObject c){
   try{c.put("lastOpened",System.currentTimeMillis());save();}catch(Exception ignored){}
-  Dialog dialog=new Dialog(this,android.R.style.Theme_Material_Light_NoActionBar);
-  LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(0xffedf5f5);
-  TextView back=action("‹   Carte de fidélité",Color.WHITE,0xff03434d,()->dialog.dismiss());back.setGravity(Gravity.CENTER_VERTICAL);root.addView(back,new LinearLayout.LayoutParams(-1,dp(60)));
+  Dialog dialog=new Dialog(this,themeMode==2?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
+  LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(page());
+  TextView back=action("‹   Carte de fidélité",topInk(),top(),()->dialog.dismiss());back.setGravity(Gravity.CENTER_VERTICAL);root.addView(back,new LinearLayout.LayoutParams(-1,dp(60)));
   ScrollView scroll=new ScrollView(this);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
   LinearLayout body=new LinearLayout(this);body.setOrientation(1);body.setPadding(dp(16),dp(14),dp(16),dp(20));scroll.addView(body);
   LinearLayout hero=new LinearLayout(this);hero.setOrientation(1);hero.setBackground(gradient());hero.setPadding(dp(22),dp(26),dp(22),dp(22));body.addView(hero,new LinearLayout.LayoutParams(-1,dp(150)));
   TextView heading=text(c.optString("name"),30,Color.WHITE);heading.setTypeface(null,1);hero.addView(heading);hero.addView(text("Carte de fidélité",17,Color.WHITE));
-  ImageView symbol=new ImageView(this);symbol.setImageResource(R.drawable.ic_card);LinearLayout.LayoutParams sym=new LinearLayout.LayoutParams(dp(74),dp(44));sym.gravity=Gravity.END;hero.addView(symbol,sym);
-  LinearLayout scan=new LinearLayout(this);scan.setOrientation(1);scan.setPadding(dp(16),dp(18),dp(16),dp(18));scan.setBackground(bg(Color.WHITE));scan.setElevation(dp(2));LinearLayout.LayoutParams panel=new LinearLayout.LayoutParams(-1,-2);panel.topMargin=dp(14);body.addView(scan,panel);
-  try{String f=c.optString("format");boolean square=f.equals("QR_CODE")||f.equals("DATA_MATRIX")||f.equals("AZTEC");ImageView image=new ImageView(this);int w=900;image.setImageBitmap(bitmap(encode(c.optString("code"),f,w,square?w:300)));image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setContentDescription("Code à présenter en caisse");scan.addView(image,new LinearLayout.LayoutParams(-1,dp(square?280:155)));image.setOnClickListener(v->showCode(c));}catch(Exception e){scan.addView(text("Code non affichable",18,Color.BLACK));}
-  scan.addView(text("N° d’adhérent",14,0xff506773));TextView number=text(c.optString("code"),20,0xff073c48);number.setTypeface(null,1);number.setTextIsSelectable(true);scan.addView(number);
+  ImageView symbol=new ImageView(this);storeLogo(symbol,c.optString("name"));LinearLayout.LayoutParams sym=new LinearLayout.LayoutParams(dp(74),dp(44));sym.gravity=Gravity.END;hero.addView(symbol,sym);
+  LinearLayout scan=new LinearLayout(this);scan.setOrientation(1);scan.setPadding(dp(16),dp(18),dp(16),dp(18));scan.setBackground(bg(surface()));scan.setElevation(dp(2));LinearLayout.LayoutParams panel=new LinearLayout.LayoutParams(-1,-2);panel.topMargin=dp(14);body.addView(scan,panel);
+  try{String f=c.optString("format");boolean square=f.equals("QR_CODE")||f.equals("DATA_MATRIX")||f.equals("AZTEC");ImageView image=new ImageView(this);int w=900;image.setImageBitmap(bitmap(encode(c.optString("code"),f,w,square?w:300)));image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setBackgroundColor(Color.WHITE);image.setContentDescription("Code à présenter en caisse");scan.addView(image,new LinearLayout.LayoutParams(-1,dp(square?280:155)));image.setOnClickListener(v->showCode(c));}catch(Exception e){scan.addView(text("Code non affichable",18,ink()));}
+  scan.addView(text("N° d’adhérent",14,muted()));TextView number=text(c.optString("code"),20,ink());number.setTypeface(null,1);number.setTextIsSelectable(true);scan.addView(number);
   LinearLayout actions=new LinearLayout(this);LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,-2);ap.topMargin=dp(16);body.addView(actions,ap);
-  TextView copy=action("Copier",0xff073c48,0xffc7efeb,()->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Carte",c.optString("code")));toast("Numéro copié");});LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,-2,1);cp.rightMargin=dp(8);actions.addView(copy,cp);
+  TextView copy=action("Copier",ink(),selected(),()->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Carte",c.optString("code")));toast("Numéro copié");});LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,-2,1);cp.rightMargin=dp(8);actions.addView(copy,cp);
   TextView fav=action(c.optBoolean("favorite")?"★ Favori":"☆ Favori",Color.WHITE,0xff00877e,()->favorite(c));fav.setOnClickListener(v->{favorite(c);fav.setText(c.optBoolean("favorite")?"★ Favori":"☆ Favori");});actions.addView(fav,new LinearLayout.LayoutParams(0,-2,1));
-  addDetailAction(body,"Détails de la carte",0xff073c48,()->new AlertDialog.Builder(this).setTitle(c.optString("name")).setMessage("Format : "+c.optString("format")+"\nNuméro : "+c.optString("code")).setPositiveButton("Fermer",null).show());
-  addDetailAction(body,"Renommer / modifier",0xff073c48,()->{dialog.dismiss();editor(c,c.optString("code"),c.optString("format"));});
-  addDetailAction(body,"Supprimer la carte",0xffb3261e,()->{dialog.dismiss();confirmDelete(c);});
-  dialog.setContentView(root);dialog.show();Window w=dialog.getWindow();if(w!=null){w.setLayout(-1,-1);w.setStatusBarColor(0xff03434d);w.setNavigationBarColor(0xff03434d);WindowManager.LayoutParams a=w.getAttributes();a.screenBrightness=1f;w.setAttributes(a);w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);}
+  addDetailAction(body,"Détails de la carte",ink(),()->new AlertDialog.Builder(this).setTitle(c.optString("name")).setMessage("Format : "+c.optString("format")+"\nNuméro : "+c.optString("code")).setPositiveButton("Fermer",null).show());
+  addDetailAction(body,"Renommer / modifier",ink(),()->{dialog.dismiss();editor(c,c.optString("code"),c.optString("format"));});
+  addDetailAction(body,"Supprimer la carte",themeMode==2?0xffffa69f:0xffb3261e,()->{dialog.dismiss();confirmDelete(c);});
+  dialog.setContentView(root);dialog.show();Window w=dialog.getWindow();if(w!=null){w.setLayout(-1,-1);w.setStatusBarColor(top());w.setNavigationBarColor(top());if(themeMode==1&&Build.VERSION.SDK_INT>=23)w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|(Build.VERSION.SDK_INT>=26?View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0));WindowManager.LayoutParams a=w.getAttributes();a.screenBrightness=1f;w.setAttributes(a);w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);}
  }
- private void addDetailAction(LinearLayout body,String label,int color,Runnable r){TextView t=action(label,color,Color.WHITE,r);t.setGravity(Gravity.CENTER_VERTICAL);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(10);body.addView(t,p);}
+ private void addDetailAction(LinearLayout body,String label,int color,Runnable r){TextView t=action(label,color,surface(),r);t.setGravity(Gravity.CENTER_VERTICAL);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(10);body.addView(t,p);}
  private void showCode(JSONObject c){try{Dialog d=new Dialog(this,android.R.style.Theme_Material_Light_NoActionBar);LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setGravity(Gravity.CENTER);l.setPadding(dp(12),dp(18),dp(12),dp(18));l.setBackgroundColor(Color.WHITE);TextView title=text(c.optString("name"),24,0xff073c48);title.setGravity(Gravity.CENTER);l.addView(title);String f=c.optString("format");boolean sq=f.equals("QR_CODE")||f.equals("DATA_MATRIX")||f.equals("AZTEC");ImageView im=new ImageView(this);im.setImageBitmap(bitmap(encode(c.optString("code"),f,1000,sq?1000:350)));im.setScaleType(ImageView.ScaleType.FIT_CENTER);l.addView(im,new LinearLayout.LayoutParams(-1,dp(sq?320:210)));TextView n=text(c.optString("code"),20,Color.BLACK);n.setGravity(Gravity.CENTER);l.addView(n);l.addView(action("Fermer",Color.WHITE,0xff007e79,()->d.dismiss()),new LinearLayout.LayoutParams(-1,-2));d.setContentView(l);d.show();Window w=d.getWindow();if(w!=null){w.setLayout(-1,-1);WindowManager.LayoutParams a=w.getAttributes();a.screenBrightness=1;w.setAttributes(a);w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);}}catch(Exception e){toast("Code non affichable");}}
  private void confirmDelete(JSONObject c){new AlertDialog.Builder(this).setMessage("Supprimer cette carte ?").setNegativeButton("Annuler",null).setPositiveButton("Supprimer",(a,b)->{JSONArray n=new JSONArray();for(int k=0;k<cards.length();k++)if(cards.optJSONObject(k)!=c)n.put(cards.optJSONObject(k));cards=n;save();}).show();}
  private void options(JSONObject c){new AlertDialog.Builder(this).setTitle(c.optString("name")).setItems(new String[]{c.optBoolean("favorite")?"Retirer des favoris":"Ajouter aux favoris","Modifier","Supprimer"},(d,i)->{if(i==0){try{c.put("favorite",!c.optBoolean("favorite"));save();}catch(Exception e){toast("Erreur");}}else if(i==1)editor(c,c.optString("code"),c.optString("format"));else new AlertDialog.Builder(this).setMessage("Supprimer cette carte ?").setNegativeButton("Annuler",null).setPositiveButton("Supprimer",(a,b)->{JSONArray n=new JSONArray();for(int k=0;k<cards.length();k++)if(cards.optJSONObject(k)!=c)n.put(cards.optJSONObject(k));cards=n;save();}).show();}).show();}
- private void settings(){new AlertDialog.Builder(this).setTitle("Réglages · Sync").setItems(new String[]{"Sauvegarder mes cartes","Restaurer une sauvegarde","Vérifier les mises à jour","Confidentialité"},(d,i)->{if(i==0){Intent t=new Intent(Intent.ACTION_CREATE_DOCUMENT);t.setType("application/json");t.putExtra(Intent.EXTRA_TITLE,"sync-cartes.json");startActivityForResult(t,EXPORT);}else if(i==1){Intent t=new Intent(Intent.ACTION_OPEN_DOCUMENT);t.setType("application/json");startActivityForResult(t,IMPORT);}else if(i==2)updater.check(true);else new AlertDialog.Builder(this).setTitle("Confidentialité").setMessage("Vos cartes restent sur votre téléphone. Aucun compte, aucune publicité, aucun outil de suivi. Internet sert uniquement à rechercher et télécharger les mises à jour GitHub. Les sauvegardes sont des fichiers JSON non chiffrés : conservez-les en lieu sûr.").setPositiveButton("Fermer",null).show();}).show();}
+ private void settings(){new AlertDialog.Builder(this).setTitle("Réglages · Sync").setItems(new String[]{"Sauvegarder mes cartes","Restaurer une sauvegarde","Vérifier les mises à jour","Apparence : original, clair, sombre","Crédits des logos","Confidentialité"},(d,i)->{if(i==0){Intent t=new Intent(Intent.ACTION_CREATE_DOCUMENT);t.setType("application/json");t.putExtra(Intent.EXTRA_TITLE,"sync-cartes.json");startActivityForResult(t,EXPORT);}else if(i==1){Intent t=new Intent(Intent.ACTION_OPEN_DOCUMENT);t.setType("application/json");startActivityForResult(t,IMPORT);}else if(i==2)updater.check(true);else if(i==3)chooseTheme();else if(i==4)showCredits();else new AlertDialog.Builder(this).setTitle("Confidentialité").setMessage("Vos cartes restent sur votre téléphone. Aucun compte, aucune publicité, aucun outil de suivi. Internet sert uniquement à rechercher et télécharger les mises à jour GitHub. Les sauvegardes sont des fichiers JSON non chiffrés : conservez-les en lieu sûr.").setPositiveButton("Fermer",null).show();}).show();}
+ private void showCredits(){StringBuilder b=new StringBuilder("Les marques appartiennent à leurs propriétaires. Sync est indépendant des enseignes.\n\n");try(InputStream in=getAssets().open("logos/credits.txt")){byte[] a=new byte[4096];int n;while((n=in.read(a))!=-1)b.append(new String(a,0,n,"UTF-8"));}catch(Exception ignored){}new AlertDialog.Builder(this).setTitle("Crédits des logos").setMessage(b.toString()).setPositiveButton("Fermer",null).show();}
  @Override protected void onActivityResult(int request,int result,Intent data){
   super.onActivityResult(request,result,data);
   IntentResult scan=IntentIntegrator.parseActivityResult(request,result,data);if(scan!=null){if(scan.getContents()!=null)editor(null,scan.getContents(),scan.getFormatName());return;}
