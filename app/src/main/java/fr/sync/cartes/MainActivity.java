@@ -12,7 +12,8 @@ import android.view.*;
 import android.widget.*;
 import com.google.zxing.*;
 import com.google.zxing.common.*;
-import com.journeyapps.barcodescanner.*;
+import com.google.zxing.integration.android.IntentIntegrator;
+import com.google.zxing.integration.android.IntentResult;
 import org.json.*;
 import java.util.*;
 import java.io.*;
@@ -46,7 +47,7 @@ public class MainActivity extends Activity {
   ArrayList<JSONObject> ordered=new ArrayList<>();for(int i=0;i<cards.length();i++){JSONObject c=cards.optJSONObject(i);if(c!=null)ordered.add(c);}
   Collections.sort(ordered,(a,b)->{int fav=Boolean.compare(b.optBoolean("favorite"),a.optBoolean("favorite"));return fav!=0?fav:a.optString("name").compareToIgnoreCase(b.optString("name"));});
   for(JSONObject c:ordered){String name=c.optString("name"),code=c.optString("code");if(!name.toLowerCase(Locale.ROOT).contains(q)&&!code.toLowerCase(Locale.ROOT).contains(q))continue;shown++;
-   LinearLayout tile=new LinearLayout(this);tile.setOrientation(1);tile.setPadding(dp(18),dp(15),dp(18),dp(15));int[] colors={0xff102c35,0xff086e65,0xff36548b,0xff7a3656,0xff6e4b21};tile.setBackground(bg(colors[Math.floorMod(name.hashCode(),colors.length)]));
+   LinearLayout tile=new LinearLayout(this);tile.setOrientation(1);tile.setPadding(dp(18),dp(15),dp(18),dp(15));int[] colors={0xff102c35,0xff086e65,0xff36548b,0xff7a3656,0xff6e4b21};tile.setBackground(bg(colors[(name.hashCode() & 0x7fffffff)%colors.length]));
    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(12);list.addView(tile,lp);
    TextView title=text((c.optBoolean("favorite")?"★  ":"")+name,23,Color.WHITE);title.setTypeface(null,1);tile.addView(title);
    tile.addView(text("Carte de fidélité   •   "+code.substring(Math.max(0,code.length()-Math.min(4,code.length()))),14,0xffe3eeee));
