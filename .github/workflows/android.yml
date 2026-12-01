@@ -1,0 +1,52 @@
+name: Android APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: sync-cartes
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      SYNC_VERSION_CODE: ${{ github.run_number }}
+      SYNC_VERSION_NAME: 1.0.${{ github.run_number }}
+      SIGNING_B64: ${{ secrets.SYNC_KEYSTORE_BASE64 }}
+      SYNC_STORE_PASSWORD: ${{ secrets.SYNC_STORE_PASSWORD }}
+      SYNC_KEY_ALIAS: ${{ secrets.SYNC_KEY_ALIAS }}
+      SYNC_KEY_PASSWORD: ${{ secrets.SYNC_KEY_PASSWORD }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Build and unit tests
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest assembleDebug
+      - name: Upload installable test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: sync-cartes-test
+          path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Permanent signing and stable release
+        if: ${{ env.SIGNING_B64 != '' }}
+        run: |
+          set -euo pipefail
+          export SYNC_KEYSTORE="$RUNNER_TEMP/sync.jks"
+          printf '%s' "$SIGNING_B64" | base64 -d > "$SYNC_KEYSTORE"
+          chmod 600 "$SYNC_KEYSTORE"
+          ./gradlew assembleRelease
+          APK="sync-cartes-${SYNC_VERSION_CODE}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$APK"
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose "$APK"
+          gh release create "v${SYNC_VERSION_NAME}" "$APK" --title "Sync carte de fidélité ${SYNC_VERSION_NAME}" --notes "Version ${SYNC_VERSION_CODE} : améliorations de Sync." --latest
+          gh api repos/${GITHUB_REPOSITORY}/releases/latest --jq '.tag_name'

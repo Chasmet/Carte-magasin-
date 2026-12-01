@@ -1,0 +1,12 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:orientation="vertical" android:layout_width="match_parent" android:layout_height="match_parent" android:padding="16dp" android:background="#F1F6F5">
+ <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Sync" android:textStyle="bold" android:textSize="34sp" android:textColor="#102C35"/>
+ <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Mes cartes de fidélité" android:textSize="18sp" android:textColor="#385760"/>
+ <EditText android:id="@+id/search" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="Rechercher une enseigne" android:singleLine="true" android:inputType="text" android:layout_marginTop="12dp"/>
+ <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+  <Button android:id="@+id/add" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="+ Ajouter"/>
+  <Button android:id="@+id/settings" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Réglages"/>
+ </LinearLayout>
+ <TextView android:id="@+id/count" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#385760" android:padding="8dp"/>
+ <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"><LinearLayout android:id="@+id/cards" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"/></ScrollView>
+ <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="Gratuit · Sans publicité · Hors ligne" android:textColor="#385760" android:textSize="12sp" android:padding="8dp"/>
+</LinearLayout>
